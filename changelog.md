@@ -3,6 +3,14 @@
 All notable changes to `local_sheetmusic` are documented here.
 This project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.3.1] - 2026-11-23
+
+### Fixed
+
+- Playback: `swapRendering()` (`amd/src/playback/index.js`) now calls `engraver.sizeSvg()` on the
+  SVG re-engraved by `renderWithAudio()`, so the score keeps its em width when play is first
+  pressed instead of filling its container (issue #1, fix proposed by the reporter).
+
 ## [0.3.0] - 2026-10-24
 
 ### Added

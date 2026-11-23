@@ -40,7 +40,7 @@ import {createCursor, spansOf} from 'local_sheetmusic/playback/cursor';
 import {createTransport} from 'local_sheetmusic/playback/scheduler';
 import {createVoicePool, getContext, idle, isSupported} from 'local_sheetmusic/playback/audio';
 import {notesOf} from 'local_sheetmusic/playback/events';
-import {renderWithAudio} from 'local_sheetmusic/engraver';
+import {renderWithAudio, sizeSvg} from 'local_sheetmusic/engraver';
 
 /** @type {string} Marks a score as already carrying a transport. */
 const ATTACHED = 'sheetmusicPlayback';
@@ -83,6 +83,9 @@ const swapRendering = (figure, svg) => {
         // or a screen reader announces a second, unnamed image after the real description.
         element.setAttribute('aria-hidden', 'true');
         element.setAttribute('focusable', 'false');
+        // The new SVG has no width of its own and would fill its container, so the score would
+        // grow the moment play is pressed (local_sheetmusic issue #1).
+        sizeSvg(element);
     }
     return figure;
 };
