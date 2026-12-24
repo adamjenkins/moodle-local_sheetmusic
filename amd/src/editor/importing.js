@@ -29,6 +29,8 @@
 import {ensureParser, normaliseSource, toAbc} from 'local_sheetmusic/abc';
 import {fromMidi} from 'local_sheetmusic/midi';
 import {importMusicXml} from 'local_sheetmusic/musicxml';
+import {MAX_IMPORT_BYTES, MAX_SOURCE_BYTES} from 'local_sheetmusic/limits';
+import {Problem} from 'local_sheetmusic/problem';
 
 /** @type {string} What a file picker should offer, as an accept attribute. */
 export const ACCEPT = '.abc,.txt,.xml,.musicxml,.mxl,.mid,.midi';
@@ -92,7 +94,7 @@ export const readFile = (file) => new Promise((resolve, reject) => {
         name: file.name,
         bytes: new Uint8Array(reader.result),
     }));
-    reader.addEventListener('error', () => reject(new Error('local_sheetmusic: that file could not be read')));
+    reader.addEventListener('error', () => reject(new Problem('editorerrfileread')));
     reader.readAsArrayBuffer(file);
 });
 
@@ -103,11 +105,27 @@ export const readFile = (file) => new Promise((resolve, reject) => {
  * @param {Uint8Array} bytes The file's bytes.
  * @param {object} options The MIDI quantiser's controls; ignored for every other format.
  * @returns {Promise<object>} {kind, source, warnings}.
- * @throws {Error} If the file cannot be read as a score.
+ * @throws {Problem} If the file is too large, or cannot be read as a score.
  */
 export const importBytes = async(name, bytes, options = {}) => {
+    // Checked once, before anything is decoded, for every kind of file: the importers check
+    // again for themselves, but plain-text ABC has no importer of its own to do it.
+    if (bytes.length > MAX_IMPORT_BYTES) {
+        throw new Problem('editorerrfilesize', {
+            size: Math.ceil(bytes.length / 1048576),
+            max: Math.round(MAX_IMPORT_BYTES / 1048576),
+        });
+    }
     const kind = detect(name, bytes);
     if (kind === 'abc') {
+        // ABC is stored verbatim, so it is held to the bound on a stored score: anything larger
+        // would be refused by the server on save and by the reader's page on display anyway.
+        if (bytes.length > MAX_SOURCE_BYTES) {
+            throw new Problem('editorerrsourcesize', {
+                size: Math.ceil(bytes.length / 1024),
+                max: Math.round(MAX_SOURCE_BYTES / 1024),
+            });
+        }
         // ABC is stored as it was written, not round-tripped through the model: a tune with a
         // tuplet in it would not survive that, and the author is entitled to see their own text.
         await ensureParser();

@@ -25,8 +25,8 @@
 defined('MOODLE_INTERNAL') || die();
 
 $plugin->component = 'local_sheetmusic';
-$plugin->version   = 2026112300;
+$plugin->version   = 2026122400;
 $plugin->requires  = 2024100700;
 $plugin->supported = [405, 503];
 $plugin->maturity  = MATURITY_BETA;
-$plugin->release   = '0.3.1';
+$plugin->release   = '0.3.2';

@@ -28,6 +28,7 @@
 import {fitOptions, render as engrave, scaleFor, sizeSvg} from 'local_sheetmusic/engraver';
 import {MAX_SOURCE_BYTES} from 'local_sheetmusic/limits';
 import {attach as attachPlayback} from 'local_sheetmusic/playback';
+import {showSvg} from 'local_sheetmusic/svg';
 
 /** @type {string} Marks a placeholder as already rendered. */
 const RENDERED = 'sheetmusicRendered';
@@ -106,7 +107,9 @@ export const hydrate = async(element) => {
     figure.className = 'sheetmusic-render';
     figure.setAttribute('role', 'img');
     figure.setAttribute('aria-label', label);
-    figure.innerHTML = svg;
+    // Parsed and cleaned rather than assigned to innerHTML: the source is other people's text,
+    // and the engraver's escaping is not the only thing standing between it and the page.
+    showSvg(figure, svg);
 
     // The container is the labelled image. Without this the engraved <svg> shows up in the
     // accessibility tree as a second, unnamed image, which a screen reader announces as a
@@ -133,6 +136,27 @@ export const hydrate = async(element) => {
     }
 };
 
+/** @type {Promise<void>} The end of the line of scores waiting to be engraved, one at a time. */
+let queue = Promise.resolve();
+
+/**
+ * Engrave a placeholder after every score already waiting, then hand the page back.
+ *
+ * Engraving is synchronous WebAssembly, so a page of scores would otherwise hold the main thread
+ * for the sum of all of them without ever yielding - and a reader who scrolls to a post holding
+ * many large scores would reach them all at once. Every route into rendering goes through this
+ * one queue, which engraves one score and then yields before the next, so the page stays
+ * responsive while the scores appear one after another.
+ *
+ * @param {HTMLElement} element The placeholder to hydrate.
+ * @returns {Promise<void>} Settles when this score has been engraved, or has failed.
+ */
+const enqueue = (element) => {
+    const turn = queue.then(() => hydrate(element)).catch(() => undefined);
+    queue = turn.then(() => new Promise((resolve) => setTimeout(resolve, 0)));
+    return turn;
+};
+
 /**
  * Render every unrendered placeholder inside a root element.
  *
@@ -143,12 +167,9 @@ export const hydrateAll = async(root) => {
     const blocks = [...root.querySelectorAll('.sheetmusic-block')];
     const results = [];
     for (const block of blocks) {
-        results.push(await hydrate(block));
-        // Engraving is synchronous WebAssembly, so a page of scores would otherwise hold the
-        // main thread for the sum of all of them without ever yielding. Handing control back
-        // between scores keeps the page responsive while they appear one after another.
-        await new Promise((resolve) => setTimeout(resolve, 0));
+        results.push(await enqueue(block));
     }
+    await queue;
     return results;
 };
 
@@ -183,7 +204,10 @@ export const observe = async(root) => {
             // engrave is not queued twice. hydrate() is idempotent anyway; this keeps the
             // observer's own bookkeeping small on a long page.
             observer.unobserve(entry.target);
-            hydrate(entry.target);
+            // Queued, not started: several scores reaching the viewport together - a post holding
+            // many of them, or a jump to the end of a long page - are engraved one after another
+            // with the page handed back in between, exactly as hydrateAll() does.
+            enqueue(entry.target);
         });
     }, {rootMargin: '200px'});
 

@@ -3,13 +3,44 @@
 All notable changes to `local_sheetmusic` are documented here.
 This project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.3.2] - 2026-12-24
+
+### Fixed
+
+- Import: `editor/importing.js` `importBytes()` checks the file size once, before detection, for
+  every kind (`MAX_IMPORT_BYTES`), and refuses plain-text ABC over `MAX_SOURCE_BYTES`, since ABC
+  is stored verbatim. ABC previously had no bound at all. Test: `tests/jsfixtures/importing.spec.js`.
+
+### Changed
+
+- Author-facing errors and import warnings are language strings. New module
+  `local_sheetmusic/problem`: `Problem` (an `Error` carrying `key` and `a`), `notice(key, a)` for
+  warnings and `explain(strings, item)`, which the editor surface and the note-entry pane use to
+  turn either into text. The importers (`abc`, `midi`, `musicxml`, `keys.keyName()`), the
+  engraver and the exporter now throw or push keys; 32 new `editorerr*` and `editorwarn*` strings,
+  fetched with the other `editor*` strings. Import results' `warnings` are now `{key, a}` objects,
+  not sentences. Errors only a programming mistake can raise stay English.
+- Engraved SVG is no longer assigned with `innerHTML`. New module `local_sheetmusic/svg`
+  (`cleanSvg()`, `showSvg()`) parses it as `image/svg+xml` and removes `script`, `foreignObject`,
+  `iframe`, `object`, `embed`, `animate` and `set`, every `on*` attribute, and every `href` or
+  `xlink:href` that does not start with `#` (Verovio's glyph references are kept), at all four
+  sinks: `render.js`, `playback/index.js`, `editor/surface.js` and `editor/notes.js`.
+  Test: `tests/jsfixtures/svg.spec.js`.
+- `engraver.js` `inputFormat()` throws for an unknown format instead of falling back to Verovio's
+  `auto` detection.
+- `render.js`: `observe()` and `hydrateAll()` share one serial queue that yields to the page
+  between scores, so scores that intersect together are no longer engraved all at once.
+- Packaging: `package.json` and `package-lock.json` are `export-ignore`d. The licence banner was
+  added to `limits.js` and the JS test files. README requirements read "Moodle 4.5 to 5.3".
+
 ## [0.3.1] - 2026-11-23
 
 ### Fixed
 
 - Playback: `swapRendering()` (`amd/src/playback/index.js`) now calls `engraver.sizeSvg()` on the
   SVG re-engraved by `renderWithAudio()`, so the score keeps its em width when play is first
-  pressed instead of filling its container (issue #1, fix proposed by the reporter).
+  pressed instead of filling its container (issue #1, reported with the fix by mattgig
+  (Matthias Giger)).
 
 ## [0.3.0] - 2026-10-24
 

@@ -53,7 +53,7 @@ playback off everywhere.
 
 ## Requirements
 
-Moodle 4.5 or later. Nothing else — the suite has no server-side dependencies.
+Moodle 4.5 to 5.3. Nothing else — the suite has no server-side dependencies.
 
 ## Design documents
 

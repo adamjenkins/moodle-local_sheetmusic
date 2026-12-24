@@ -106,7 +106,7 @@ const run = async () => {
     for (const bad of ['not a tune', '', 'X:1']) {
         await assert.rejects(
             () => render(bad, 'abc', {}),
-            /local_sheetmusic: the engraver could not read this score/,
+            (error) => error.key === 'editorerrunreadable',
             `unreadable input ${JSON.stringify(bad)} fails with our message, not the engine's`
         );
     }

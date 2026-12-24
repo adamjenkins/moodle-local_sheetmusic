@@ -90,15 +90,15 @@ const run = async () => {
         'eight events, one per note played'
     );
     assert.ok(
-        !clean.warnings.some((w) => w.includes('no time signature')),
+        !clean.warnings.some((w) => w.key === 'editorwarnnometre'),
         'a file that carries a time signature is not warned about for one'
     );
     assert.ok(
-        !clean.warnings.some((w) => w.includes('no key signature')),
+        !clean.warnings.some((w) => w.key === 'editorwarnguessedkey'),
         'a file that carries a key signature is not warned about for one'
     );
     assert.ok(
-        clean.warnings.some((w) => w.includes('do not contain sheet music')),
+        clean.warnings.some((w) => w.key === 'editorwarnmidi'),
         'every import says plainly that it is a reading, not a transcription'
     );
 
@@ -129,11 +129,11 @@ const run = async () => {
 
     // The jittered file carries neither time nor key signature, and must say so.
     assert.ok(
-        played.warnings.some((w) => w.includes('no time signature') && w.includes('4/4')),
+        played.warnings.some((w) => w.key === 'editorwarnnometre') && played.score.metre === '4/4',
         `a file with no metre says which metre was assumed; got ${JSON.stringify(played.warnings)}`
     );
     assert.ok(
-        played.warnings.some((w) => w.includes('no key signature')),
+        played.warnings.some((w) => w.key === 'editorwarnguessedkey' && typeof w.a === 'string' && w.a !== ''),
         'a file with no key signature says the spelling is a guess'
     );
 
@@ -142,7 +142,7 @@ const run = async () => {
     assert.strictEqual(inThree.score.metre, '3/4', 'the metre override is honoured');
     assert.ok(inThree.score.bars.length > 2, 'and it really re-bars the music');
     assert.ok(
-        !inThree.warnings.some((w) => w.includes('no time signature')),
+        !inThree.warnings.some((w) => w.key === 'editorwarnnometre'),
         'once the author has set the metre it is no longer an assumption'
     );
 
@@ -191,7 +191,7 @@ const run = async () => {
     });
     const merged = await fromMidi(new Uint8Array(chord));
     assert.ok(
-        merged.warnings.some((w) => w.includes('same moment')),
+        merged.warnings.some((w) => ['editorwarndropped', 'editorwarndroppedone'].includes(w.key)),
         `simultaneous notes are reported, not silently dropped; got ${JSON.stringify(merged.warnings)}`
     );
     assert.strictEqual(merged.score.bars[0].events[0].step, 'E', 'the top note is the one kept');
@@ -199,12 +199,12 @@ const run = async () => {
     // A file with no musical time base has to fail by name rather than divide by undefined.
     assert.throws(
         () => quantise({header: {format: 0, numTracks: 1, framesPerSecond: 25, ticksPerFrame: 40}, tracks: [[]]}),
-        /video frames/,
+        (error) => error.key === 'editorerrmidismpte',
         'an SMPTE-timed file is refused with a specific message'
     );
     assert.throws(
         () => quantise({header: {format: 0, numTracks: 1, ticksPerBeat: 480}, tracks: [[]]}),
-        /no notes/,
+        (error) => error.key === 'editorerrmidinonotes',
         'an empty file is refused with a specific message'
     );
 
@@ -243,7 +243,7 @@ const run = async () => {
     assert.ok(tiny.length < 64, `the whole hostile file is ${tiny.length} bytes`);
     await assert.rejects(
         () => fromMidi(tiny.buffer, {}),
-        (error) => /past the \d+ this importer will read/.test(error.message),
+        (error) => error.key === 'editorerrbars' && error.a.max === MAX_IMPORT_BARS,
         'a file whose timing works out past the bar bound is refused'
     );
 

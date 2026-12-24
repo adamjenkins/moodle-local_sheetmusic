@@ -34,6 +34,7 @@
  */
 
 import {createScore, DURATIONS, eventTicks} from 'local_sheetmusic/model';
+import {Problem} from 'local_sheetmusic/problem';
 
 /** @type {number} Ticks in the eighth note that L:1/8 makes the unit of every emitted length. */
 const UNIT_TICKS = 480;
@@ -84,7 +85,7 @@ const loadVendored = () => new Promise((resolve, reject) => {
     const wwwroot = (window.M && window.M.cfg && window.M.cfg.wwwroot) || '';
     window.require([wwwroot + VENDOR_URL], (abcjs) => {
         if (!abcjs || typeof abcjs.parseOnly !== 'function') {
-            reject(new Error('local_sheetmusic: the ABC parser loaded but is not usable'));
+            reject(new Problem('editorerrengine'));
             return;
         }
         resolve((source) => abcjs.parseOnly(source));
@@ -230,7 +231,7 @@ export const decomposeValue = (value) => {
             return {duration, dots};
         }
     }
-    throw new Error(`local_sheetmusic: note length ${value} is not one this editor can hold`);
+    throw new Problem('editorerrlength', String(value));
 };
 
 /**
@@ -305,7 +306,7 @@ const clefOf = (staff) => {
  */
 const elementToEvent = (element) => {
     if (element.startTriplet) {
-        throw new Error('local_sheetmusic: this editor cannot yet hold tuplets');
+        throw new Problem('editorerrtuplets');
     }
     const length = decomposeValue(element.duration);
     if (element.rest) {
@@ -315,7 +316,7 @@ const elementToEvent = (element) => {
     }
     const pitches = element.pitches || [];
     if (pitches.length > 1) {
-        throw new Error('local_sheetmusic: this editor cannot yet hold chords');
+        throw new Problem('editorerrchords');
     }
     const pitch = pitches[0];
     if (!pitch) {
@@ -324,7 +325,7 @@ const elementToEvent = (element) => {
     let alter = null;
     if (pitch.accidental) {
         if (!(pitch.accidental in ALTERS)) {
-            throw new Error(`local_sheetmusic: unsupported accidental ${pitch.accidental}`);
+            throw new Problem('editorerraccidental', String(pitch.accidental));
         }
         alter = ALTERS[pitch.accidental];
     }
@@ -356,7 +357,7 @@ export const fromAbc = (text) => {
     }
     const tunes = parser(normaliseSource(text));
     if (!tunes || !tunes.length) {
-        throw new Error('local_sheetmusic: that is not a tune');
+        throw new Problem('editorerrnottune');
     }
     // Flattening with deline() removes abcjs's per-source-line structure; without it a tune broken over two
     // text lines parses as two independent staves.

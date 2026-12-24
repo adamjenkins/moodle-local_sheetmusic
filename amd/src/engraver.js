@@ -25,6 +25,8 @@
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
+import {Problem} from 'local_sheetmusic/problem';
+
 /** @type {Promise<object>|null} Resolves to a ready Verovio toolkit. */
 let toolkitPromise = null;
 
@@ -168,7 +170,11 @@ const inputFormat = (format) => {
             // The zip entry point unpacks to MusicXML, so this is the format Verovio then sees.
             return 'musicxml';
         default:
-            return 'auto';
+            // Never Verovio's 'auto' detection: that would let a placeholder carrying any other
+            // token reach the MEI and Humdrum readers, which nothing in this plugin stores or
+            // tests. The filter allowlists the format, so only hand-made markup or a programming
+            // mistake gets here, and the caller's catch keeps the readable source on the page.
+            throw new Error(`local_sheetmusic: unknown score format ${JSON.stringify(String(format))}`);
     }
 };
 
@@ -189,14 +195,17 @@ const loadBootstrap = () => new Promise((resolve, reject) => {
         if (event.detail && event.detail.toolkit) {
             resolve(event.detail);
         } else {
-            reject((event.detail && event.detail.error) || new Error('local_sheetmusic: engine failed to load'));
+            if (event.detail && event.detail.error) {
+                window.console.error('local_sheetmusic: engine failed to load', event.detail.error);
+            }
+            reject(new Problem('editorerrengine'));
         }
     }, {once: true});
 
     const script = document.createElement('script');
     script.type = 'module';
     script.src = `${wwwroot}/local/sheetmusic/js/verovio-bootstrap.js`;
-    script.addEventListener('error', () => reject(new Error('local_sheetmusic: could not fetch the engine')));
+    script.addEventListener('error', () => reject(new Problem('editorerrengine')));
     document.head.appendChild(script);
 });
 
@@ -245,7 +254,7 @@ const createEngine = async() => {
     }
     const {create} = await getBootstrap();
     if (typeof create !== 'function') {
-        throw new Error('local_sheetmusic: this engine build cannot create a private instance');
+        throw new Problem('editorerrengine');
     }
     return create();
 };
@@ -332,7 +341,7 @@ const loadInto = (toolkit, source, format) => {
         loaded = false;
     }
     if (!loaded) {
-        throw new Error('local_sheetmusic: the engraver could not read this score');
+        throw new Problem('editorerrunreadable');
     }
 };
 

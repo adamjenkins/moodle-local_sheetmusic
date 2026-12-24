@@ -91,7 +91,8 @@ assert.deepStrictEqual(decomposeValue(0.125), {duration: 8, dots: 0});
 assert.deepStrictEqual(decomposeValue(0.375), {duration: 4, dots: 1}, 'three eighths is a dotted quarter');
 assert.deepStrictEqual(decomposeValue(0.875), {duration: 2, dots: 2}, 'seven eighths is a doubly dotted half');
 assert.deepStrictEqual(decomposeValue(0.09375), {duration: 16, dots: 1});
-assert.throws(() => decomposeValue(1 / 3), /not one this editor can hold/, 'a third of a whole note is refused, not rounded');
+assert.throws(() => decomposeValue(1 / 3), (error) => error.key === 'editorerrlength',
+    'a third of a whole note is refused, not rounded');
 
 const spelling = fromAbc('X:1\nM:4/4\nL:1/8\nK:C\n|^F=G_A__B^^c z2|C,,4c\'\'4|');
 assert.deepStrictEqual(
@@ -126,8 +127,10 @@ assert.strictEqual(
 
 // --- What the model refuses to hold ---------------------------------------------------------------
 
-assert.throws(() => fromAbc('X:1\nM:4/4\nL:1/8\nK:C\n|(3ABc d2e2|'), /tuplets/, 'a tuplet is refused');
-assert.throws(() => fromAbc('X:1\nM:4/4\nL:1/8\nK:C\n|[CEG]4z4|'), /chords/, 'a chord is refused');
+assert.throws(() => fromAbc('X:1\nM:4/4\nL:1/8\nK:C\n|(3ABc d2e2|'), (error) => error.key === 'editorerrtuplets',
+    'a tuplet is refused');
+assert.throws(() => fromAbc('X:1\nM:4/4\nL:1/8\nK:C\n|[CEG]4z4|'), (error) => error.key === 'editorerrchords',
+    'a chord is refused');
 
 // A broken rhythm is not refused: it is exactly a dotted pair, which the model does hold.
 const broken = fromAbc('X:1\nM:4/4\nL:1/8\nK:C\n|A>Bc2d2e2|');

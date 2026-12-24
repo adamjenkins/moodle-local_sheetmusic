@@ -41,6 +41,7 @@
 import {barTicks, createScore, eventTicks} from 'local_sheetmusic/model';
 import {MAX_IMPORT_BARS, MAX_IMPORT_BYTES} from 'local_sheetmusic/limits';
 import {intoBars} from 'local_sheetmusic/barring';
+import {notice, Problem} from 'local_sheetmusic/problem';
 import {fifthsOf, fifthsOfKeyName, guessFifths, keyName, MAJOR_KEYS, spellPitch, spellingTable}
     from 'local_sheetmusic/keys';
 
@@ -85,7 +86,7 @@ const loadVendored = () => new Promise((resolve, reject) => {
     const wwwroot = (window.M && window.M.cfg && window.M.cfg.wwwroot) || '';
     window.require([wwwroot + VENDOR_URL], (lib) => {
         if (!lib || typeof lib.parseMidi !== 'function') {
-            reject(new Error('local_sheetmusic: the MIDI parser loaded but is not usable'));
+            reject(new Problem('editorerrengine'));
             return;
         }
         resolve((bytes) => lib.parseMidi(bytes));
@@ -166,7 +167,7 @@ export const flatten = (parsed) => {
  *
  * @param {object} meta The meta events found.
  * @param {object} options The caller's overrides.
- * @param {string[]} warnings Collects what was assumed.
+ * @param {object[]} warnings Collects what was assumed, as {key, a} notices.
  * @returns {string} The metre as num/den.
  */
 const decideMetre = (meta, options, warnings) => {
@@ -177,8 +178,7 @@ const decideMetre = (meta, options, warnings) => {
     if (signature && signature.numerator && signature.denominator) {
         return `${signature.numerator}/${signature.denominator}`;
     }
-    warnings.push('The file has no time signature, so 4/4 was assumed. '
-        + 'The note values are still right, but the barlines may fall in the wrong places.');
+    warnings.push(notice('editorwarnnometre'));
     return '4/4';
 };
 
@@ -188,7 +188,7 @@ const decideMetre = (meta, options, warnings) => {
  * @param {object} meta The meta events found.
  * @param {object} options The caller's overrides.
  * @param {number[]} pitches The MIDI note numbers, in playing order.
- * @param {string[]} warnings Collects what was assumed.
+ * @param {object[]} warnings Collects what was assumed, as {key, a} notices.
  * @returns {object} {key, fifths}.
  */
 const decideKey = (meta, options, pitches, warnings) => {
@@ -204,8 +204,7 @@ const decideKey = (meta, options, pitches, warnings) => {
     }
     const fifths = guessFifths(pitches);
     const key = MAJOR_KEYS[fifths + 7];
-    warnings.push(`The file has no key signature. The notes look like ${key} major, so that is `
-        + 'how the sharps and flats are spelled. Set the key below if the spelling looks wrong.');
+    warnings.push(notice('editorwarnguessedkey', key));
     return {key, fifths};
 };
 
@@ -218,7 +217,7 @@ const decideKey = (meta, options, pitches, warnings) => {
  * caller is told how many notes went.
  *
  * @param {object[]} notes Notes with a snapped onset.
- * @param {string[]} warnings Collects what was dropped.
+ * @param {object[]} warnings Collects what was dropped, as {key, a} notices.
  * @returns {object[]} One note per onset, in order.
  */
 const oneVoice = (notes, warnings) => {
@@ -231,9 +230,7 @@ const oneVoice = (notes, warnings) => {
     });
     const dropped = notes.length - byOnset.size;
     if (dropped > 0) {
-        warnings.push(`${dropped} note${dropped === 1 ? '' : 's'} sounded at the same moment as `
-            + 'another and could not be kept: only the top line was imported. Import each part '
-            + 'separately if you need them kept apart.');
+        warnings.push(dropped === 1 ? notice('editorwarndroppedone') : notice('editorwarndropped', dropped));
     }
     return [...byOnset.values()].sort((a, b) => a.onset - b.onset);
 };
@@ -243,8 +240,8 @@ const oneVoice = (notes, warnings) => {
  *
  * @param {object} parsed What midi-file's parseMidi returned.
  * @param {object} options {grid, metre, key, transpose}.
- * @returns {object} {score, warnings}.
- * @throws {Error} On a file with no musical time base, or no notes at all.
+ * @returns {object} {score, warnings} - warnings are {key, a} notices.
+ * @throws {Problem} On a file with no musical time base, or no notes at all.
  */
 export const quantise = (parsed, options = {}) => {
     const warnings = [];
@@ -253,8 +250,7 @@ export const quantise = (parsed, options = {}) => {
         // An SMPTE-timed file measures in frames of wall-clock video, not in beats, so there is
         // no musical grid to snap to at all. midi-file leaves ticksPerBeat undefined for these
         // rather than failing, so the check has to be here (P0-FINDINGS-T3 section B2).
-        throw new Error('local_sheetmusic: this MIDI file is timed in video frames rather than '
-            + 'beats, so it carries no musical timing to read');
+        throw new Problem('editorerrmidismpte');
     }
 
     const grid = GRIDS.includes(Number(options.grid)) ? Number(options.grid) : 16;
@@ -263,11 +259,10 @@ export const quantise = (parsed, options = {}) => {
 
     const {notes, meta} = flatten(parsed);
     if (!notes.length) {
-        throw new Error('local_sheetmusic: this MIDI file has no notes in it');
+        throw new Problem('editorerrmidinonotes');
     }
     if (!meta.setTempo) {
-        warnings.push('The file has no tempo, so 120 beats per minute was assumed. '
-            + 'This affects playback only, not the notation.');
+        warnings.push(notice('editorwarnnotempo'));
     }
 
     const pitches = notes.map((note) => note.note + transpose);
@@ -307,17 +302,11 @@ export const quantise = (parsed, options = {}) => {
     const perBar = barTicks(metre);
     const totalTicks = spans.reduce((sum, span) => sum + span.ticks, 0);
     if (totalTicks / perBar > MAX_IMPORT_BARS) {
-        throw new Error('local_sheetmusic: this MIDI file works out at '
-            + `${Math.round(totalTicks / perBar)} bars, which is past the ${MAX_IMPORT_BARS} this `
-            + 'importer will read. It is usually a file timed in something other than beats, or '
-            + 'one with a very long silence in it.');
+        throw new Problem('editorerrbars', {bars: Math.round(totalTicks / perBar), max: MAX_IMPORT_BARS});
     }
 
     const bars = intoBars(spans, perBar);
-    warnings.push('MIDI files do not contain sheet music, so the note values, barlines and '
-        + 'spelling above are a reading of the timing rather than a transcription. '
-        + 'Triplets and other tuplets are not detected and will come out as the nearest '
-        + 'ordinary notes. Check it before you accept it.');
+    warnings.push(notice('editorwarnmidi'));
 
     return {score: createScore({key, metre, clef: 'treble', bars}), warnings};
 };
@@ -329,22 +318,28 @@ export const quantise = (parsed, options = {}) => {
  * @param {object} options {grid, metre, key, transpose} - every one of them optional, and
  *                         every one of them a control the import dialogue must expose,
  *                         because each is a guess the author may need to correct.
- * @returns {Promise<object>} {score, warnings} - warnings names every assumption made, and
- *                            the caller is contractually required to show them.
- * @throws {Error} On a file this quantiser cannot read.
+ * @returns {Promise<object>} {score, warnings} - warnings names every assumption made, as
+ *                            {key, a} notices, and the caller is contractually required to
+ *                            show them.
+ * @throws {Problem} On a file this quantiser cannot read.
  */
 export const fromMidi = async(buffer, options = {}) => {
     const parse = await ensureParser();
     const bytes = buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer);
     if (bytes.length > MAX_IMPORT_BYTES) {
-        throw new Error(`local_sheetmusic: that file is ${Math.round(bytes.length / 1048576)}MB, `
-            + `which is past the ${Math.round(MAX_IMPORT_BYTES / 1048576)}MB this importer will read`);
+        throw new Problem('editorerrfilesize', {
+            size: Math.ceil(bytes.length / 1048576),
+            max: Math.round(MAX_IMPORT_BYTES / 1048576),
+        });
     }
     let parsed;
     try {
         parsed = parse(bytes);
     } catch (error) {
-        throw new Error(`local_sheetmusic: that file is not readable as MIDI (${error})`);
+        // The parser's own message is English and technical, so it goes to the console for a
+        // developer and the author is told only what they can act on.
+        window.console.error('local_sheetmusic: MIDI parser refused the file', error);
+        throw new Problem('editorerrmidiunreadable');
     }
     return quantise(parsed, options);
 };

@@ -41,6 +41,7 @@ import {createTransport} from 'local_sheetmusic/playback/scheduler';
 import {createVoicePool, getContext, idle, isSupported} from 'local_sheetmusic/playback/audio';
 import {notesOf} from 'local_sheetmusic/playback/events';
 import {renderWithAudio, sizeSvg} from 'local_sheetmusic/engraver';
+import {showSvg} from 'local_sheetmusic/svg';
 
 /** @type {string} Marks a score as already carrying a transport. */
 const ATTACHED = 'sheetmusicPlayback';
@@ -76,7 +77,8 @@ const swapRendering = (figure, svg) => {
     if (!figure) {
         return null;
     }
-    figure.innerHTML = svg;
+    // Cleaned on the way in, as every engraving is (local_sheetmusic/svg).
+    showSvg(figure, svg);
     const element = figure.querySelector('svg');
     if (element) {
         // The container is the labelled image; the SVG must stay out of the accessibility tree

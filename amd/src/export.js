@@ -34,6 +34,7 @@ import {render, toMidi as engraveMidi} from 'local_sheetmusic/engraver';
 import {fromBase64} from 'local_sheetmusic/export/binary';
 import {encodePdf} from 'local_sheetmusic/export/pdf';
 import {encodePng} from 'local_sheetmusic/export/png';
+import {Problem} from 'local_sheetmusic/problem';
 
 /**
  * CSS pixels per unit of Verovio's SVG coordinate system.
@@ -73,7 +74,7 @@ export const setRasteriser = (fn) => {
 export const measure = (svg) => {
     const match = /viewBox="([\d.\-\s]+)"/.exec(svg);
     if (!match) {
-        throw new Error('local_sheetmusic: this score cannot be measured for export');
+        throw new Problem('editorerrmeasure');
     }
     const box = match[1].trim().split(/\s+/).map(Number);
     return {width: box[2] * PX_PER_UNIT, height: box[3] * PX_PER_UNIT};
@@ -115,7 +116,7 @@ const rasteriseOnCanvas = (svg, target) => new Promise((resolve, reject) => {
         context.drawImage(image, 0, 0, target.width, target.height);
         resolve(context.getImageData(0, 0, target.width, target.height));
     });
-    image.addEventListener('error', () => reject(new Error('local_sheetmusic: the score could not be drawn')));
+    image.addEventListener('error', () => reject(new Problem('editorerrdraw')));
     // A blob: URL would be tainted-canvas-free too, but has to be revoked, and an inline SVG is
     // small enough that the data: URL is simpler and has no lifetime to manage.
     image.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);

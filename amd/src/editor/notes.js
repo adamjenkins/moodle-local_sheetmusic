@@ -53,6 +53,8 @@ import {clientToUser, hitTest, readGeometry} from 'local_sheetmusic/editor/surfa
 import {createToolbar} from 'local_sheetmusic/editor/toolbar';
 import {fill, make, makeSvg} from 'local_sheetmusic/editor/dom';
 import {mapKey} from 'local_sheetmusic/editor/keymap';
+import {explain} from 'local_sheetmusic/problem';
+import {showSvg} from 'local_sheetmusic/svg';
 
 /** @type {string} Fired on the pane's element after every engraving, so tests can wait for one. */
 export const EVENT_DRAWN = 'local_sheetmusic/editor:notes-drawn';
@@ -235,7 +237,7 @@ export const createNotes = (spec) => {
             if (token !== state.token) {
                 return;
             }
-            board.innerHTML = svg;
+            showSvg(board, svg);
             const engraved = board.querySelector('svg');
             if (engraved) {
                 engraved.setAttribute('aria-hidden', 'true');
@@ -246,7 +248,7 @@ export const createNotes = (spec) => {
             if (token !== state.token) {
                 return;
             }
-            error = failure && failure.message ? failure.message : String(failure);
+            error = explain(strings, failure);
             board.textContent = '';
         }
         relist();
@@ -345,8 +347,7 @@ export const createNotes = (spec) => {
             } catch (error) {
                 state.usable = false;
                 alert.hidden = false;
-                alert.textContent = fill(strings.editornoteentryunavailable,
-                    error && error.message ? error.message : error);
+                alert.textContent = fill(strings.editornoteentryunavailable, explain(strings, error));
             }
             state.selection = null;
             return draw();

@@ -52,6 +52,8 @@ import {buildMidiPanel} from 'local_sheetmusic/editor/midipanel';
 import {createNotes} from 'local_sheetmusic/editor/notes';
 import {fill, make, offer} from 'local_sheetmusic/editor/dom';
 import {buildTabs} from 'local_sheetmusic/editor/tabs';
+import {explain} from 'local_sheetmusic/problem';
+import {showSvg} from 'local_sheetmusic/svg';
 
 /** @type {string} Fired on the container after every preview attempt, good or bad. */
 export const EVENT_PREVIEW = 'local_sheetmusic/editor:preview';
@@ -133,12 +135,12 @@ export const createSurface = (spec) => {
     /**
      * List everything an import had to assume.
      *
-     * @param {string[]} warnings The messages.
+     * @param {object[]} warnings The {key, a} notices the import returned.
      * @returns {void}
      */
     const listNotes = (warnings) => {
         noteList.textContent = '';
-        (warnings || []).forEach((warning) => noteList.appendChild(make('li', {textContent: warning})));
+        (warnings || []).forEach((warning) => noteList.appendChild(make('li', {textContent: explain(strings, warning)})));
         notes.hidden = !(warnings || []).length;
     };
 
@@ -161,7 +163,7 @@ export const createSurface = (spec) => {
         // engrave '' and immediately show the red "this cannot be shown" alert, which reads as a
         // failure before the author has typed anything.
         if (textarea.value.trim() === '') {
-            preview.innerHTML = '';
+            preview.textContent = '';
             state.error = null;
             say(null);
             container.dispatchEvent(new window.CustomEvent(EVENT_PREVIEW, {detail: {error: null}}));
@@ -178,7 +180,7 @@ export const createSurface = (spec) => {
             if (token !== state.token) {
                 return;
             }
-            preview.innerHTML = svg;
+            showSvg(preview, svg);
             const engraved = preview.querySelector('svg');
             if (engraved) {
                 engraved.setAttribute('aria-hidden', 'true');
@@ -202,7 +204,7 @@ export const createSurface = (spec) => {
             if (token !== state.token) {
                 return;
             }
-            state.error = error && error.message ? error.message : String(error);
+            state.error = explain(strings, error);
             say(fill(strings.editorcannotshow, state.error));
         }
         container.dispatchEvent(new window.CustomEvent(EVENT_PREVIEW, {detail: {error: state.error}}));
@@ -301,7 +303,7 @@ export const createSurface = (spec) => {
                 midi.grid.focus();
             }
         } catch (error) {
-            say(fill(strings.editorimportfailed, error && error.message ? error.message : error));
+            say(fill(strings.editorimportfailed, explain(strings, error)));
         } finally {
             file.value = '';
         }
@@ -328,7 +330,7 @@ export const createSurface = (spec) => {
             await draw();
             await syncNotes();
         } catch (error) {
-            say(fill(strings.editorimportfailed, error && error.message ? error.message : error));
+            say(fill(strings.editorimportfailed, explain(strings, error)));
         }
     };
 
@@ -358,7 +360,7 @@ export const createSurface = (spec) => {
             await ensureParser();
             offer(await entry.build(fromAbc(textarea.value)), `sheetmusic.${entry.extension}`);
         } catch (error) {
-            say(fill(strings.editorexportfailed, error && error.message ? error.message : error));
+            say(fill(strings.editorexportfailed, explain(strings, error)));
         }
     });
 

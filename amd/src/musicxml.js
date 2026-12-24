@@ -36,6 +36,7 @@ import {createScore, DURATIONS} from 'local_sheetmusic/model';
 import {fifthsOf, keyAlteration, keyName} from 'local_sheetmusic/keys';
 import {toMei} from 'local_sheetmusic/engraver';
 import {MAX_IMPORT_BYTES} from 'local_sheetmusic/limits';
+import {notice, Problem} from 'local_sheetmusic/problem';
 
 /** @type {object} MEI accidental tokens to the model's written alteration. */
 const ACCIDENTALS = {f: -1, ff: -2, n: 0, s: 1, ss: 2, x: 2};
@@ -50,9 +51,7 @@ const ACCIDENTALS = {f: -1, ff: -2, n: 0, s: 1, ss: 2, x: 2};
 const lengthOf = (element) => {
     const duration = Number(element.getAttribute('dur'));
     if (!DURATIONS.includes(duration)) {
-        throw new Error(
-            `local_sheetmusic: this editor cannot hold a note of length "${element.getAttribute('dur')}"`
-        );
+        throw new Problem('editorerrlength', String(element.getAttribute('dur')));
     }
     return {duration, dots: Math.min(2, Math.max(0, Number(element.getAttribute('dots')) || 0))};
 };
@@ -66,7 +65,7 @@ const lengthOf = (element) => {
  */
 const alterationOf = (token) => {
     if (!(token in ACCIDENTALS)) {
-        throw new Error(`local_sheetmusic: unsupported accidental "${token}"`);
+        throw new Problem('editorerraccidental', String(token));
     }
     return ACCIDENTALS[token];
 };
@@ -135,13 +134,9 @@ const walk = (node, context) => {
                 walk(child, context);
                 break;
             case 'chord':
-                throw new Error(
-                    `local_sheetmusic: bar ${context.measure} has a chord, which this editor cannot yet hold`
-                );
+                throw new Problem('editorerrchordbar', context.measure);
             case 'tuplet':
-                throw new Error(
-                    `local_sheetmusic: bar ${context.measure} has a tuplet, which this editor cannot yet hold`
-                );
+                throw new Problem('editorerrtupletbar', context.measure);
             default:
                 // Slurs, dynamics, fermatas, clef changes mid-bar: nothing the model stores.
                 break;
@@ -174,7 +169,7 @@ const tieStarts = (doc) => {
  * Read the clef off an MEI document.
  *
  * @param {Document} doc The MEI document.
- * @param {string[]} warnings Collects anything that had to be approximated.
+ * @param {object[]} warnings Collects anything that had to be approximated, as {key, a} notices.
  * @returns {string} The model's clef name.
  */
 const clefOf = (doc, warnings) => {
@@ -199,7 +194,7 @@ const clefOf = (doc, warnings) => {
     if (shape === 'perc') {
         return 'perc';
     }
-    warnings.push(`the ${shape}-clef on line ${line} is shown as a treble clef`);
+    warnings.push(notice('editorwarnclef', {shape: String(shape), line}));
     return 'treble';
 };
 
@@ -238,7 +233,7 @@ const headersOf = (doc) => {
     } else if (symbol === 'cut') {
         metre = '2/2';
     } else {
-        warnings.push('the file carries no time signature, so the barlines are taken as they came');
+        warnings.push(notice('editorwarnnometrexml'));
     }
 
     return {key, metre, clef: clefOf(doc, warnings), fifths, warnings};
@@ -254,7 +249,7 @@ const headersOf = (doc) => {
 export const fromMei = (mei) => {
     const doc = new DOMParser().parseFromString(String(mei), 'application/xml');
     if (!doc.getElementsByTagName('music').length) {
-        throw new Error('local_sheetmusic: that is not a score this engine could read');
+        throw new Problem('editorerrnotscore');
     }
     const headers = headersOf(doc);
     const warnings = headers.warnings.slice();
@@ -276,13 +271,13 @@ export const fromMei = (mei) => {
     });
 
     if (staves.size > 1) {
-        warnings.push(`the file has ${staves.size} staves; only the first was imported`);
+        warnings.push(notice('editorwarnstaves', staves.size));
     }
     if ([...doc.getElementsByTagName('layer')].some((layer) => (layer.getAttribute('n') || '1') !== '1')) {
-        warnings.push('the file has more than one voice per staff; only the first was imported');
+        warnings.push(notice('editorwarnvoices'));
     }
     if (!bars.length) {
-        throw new Error('local_sheetmusic: that file holds no notes');
+        throw new Problem('editorerrnonotes');
     }
 
     return {
@@ -327,8 +322,10 @@ const toBase64 = (bytes) => {
 export const importMusicXml = async(input) => {
     if (typeof input === 'string') {
         if (input.length > MAX_IMPORT_BYTES) {
-            throw new Error('local_sheetmusic: that MusicXML is past the '
-                + `${Math.round(MAX_IMPORT_BYTES / 1048576)}MB this importer will read`);
+            throw new Problem('editorerrfilesize', {
+                size: Math.ceil(input.length / 1048576),
+                max: Math.round(MAX_IMPORT_BYTES / 1048576),
+            });
         }
         return fromMei(await toMei(input, 'musicxml'));
     }
@@ -337,8 +334,10 @@ export const importMusicXml = async(input) => {
     // decompresses anything: a .mxl is a ZIP, and neither its decompressed size nor its entry
     // count is knowable from here. Bounding the archive bounds all three.
     if (bytes.length > MAX_IMPORT_BYTES) {
-        throw new Error(`local_sheetmusic: that file is ${Math.round(bytes.length / 1048576)}MB, `
-            + `which is past the ${Math.round(MAX_IMPORT_BYTES / 1048576)}MB this importer will read`);
+        throw new Problem('editorerrfilesize', {
+            size: Math.ceil(bytes.length / 1048576),
+            max: Math.round(MAX_IMPORT_BYTES / 1048576),
+        });
     }
     if (isZip(bytes)) {
         return fromMei(await toMei(toBase64(bytes), 'mxl'));

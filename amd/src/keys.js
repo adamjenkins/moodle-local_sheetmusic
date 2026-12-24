@@ -29,6 +29,8 @@
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
+import {notice} from 'local_sheetmusic/problem';
+
 /** @type {string[]} Major keys by position on the circle of fifths, from 7 flats to 7 sharps. */
 export const MAJOR_KEYS = ['Cb', 'Gb', 'Db', 'Ab', 'Eb', 'Bb', 'F', 'C', 'G', 'D', 'A', 'E', 'B', 'F#', 'C#'];
 
@@ -85,13 +87,14 @@ export const fifthsOf = (token) => {
  *
  * @param {number} fifths Sharps positive, flats negative.
  * @param {string} mode The mode name, or empty for major.
- * @returns {object} {key, warning} - warning is null unless something had to be dropped.
+ * @returns {object} {key, warning} - warning is null unless something had to be dropped, and
+ *                   otherwise a {key, a} notice naming its language string.
  */
 export const keyName = (fifths, mode) => {
     const name = String(mode || 'major').toLowerCase();
     const offset = MODE_FIFTHS[name];
     if (offset === undefined) {
-        return {key: MAJOR_KEYS[fifths + 7] || 'C', warning: `unrecognised mode "${mode}"`};
+        return {key: MAJOR_KEYS[fifths + 7] || 'C', warning: notice('editorwarnmode', String(mode))};
     }
     const tonic = MAJOR_KEYS[fifths + offset + 7];
     if (!tonic) {
@@ -100,7 +103,7 @@ export const keyName = (fifths, mode) => {
         // lesser loss: every note still sounds right.
         return {
             key: MAJOR_KEYS[fifths + 7] || 'C',
-            warning: `the ${name} mode of this key cannot be written here, so the key signature is kept alone`,
+            warning: notice('editorwarnmodedropped', name),
         };
     }
     return {key: `${tonic}${MODE_SUFFIX[name]}`, warning: null};

@@ -112,7 +112,7 @@ const run = async () => {
             + '<type>whole</type></note></measure></part>\n</score-partwise>');
     const two = await importMusicXml(grand);
     assert.ok(
-        two.warnings.some((w) => w.includes('only the first was imported')),
+        two.warnings.some((w) => w.key === 'editorwarnstaves' && w.a === 2),
         `a two-staff file warns; got ${JSON.stringify(two.warnings)}`
     );
 
@@ -125,13 +125,13 @@ const run = async () => {
     );
     await assert.rejects(
         () => importMusicXml(chorded),
-        /chord/,
+        (error) => error.key === 'editorerrchordbar',
         'a chord is refused by name rather than silently flattened'
     );
 
     await assert.rejects(
         () => importMusicXml('<nonsense/>'),
-        /local_sheetmusic: /,
+        (error) => typeof error.key === 'string' && error.key.startsWith('editorerr'),
         'rubbish input fails loudly with a message of ours'
     );
 
@@ -153,13 +153,13 @@ const run = async () => {
     oversized.set([0x50, 0x4b, 0x03, 0x04]);
     await assert.rejects(
         () => importMusicXml(oversized),
-        (error) => /past the \d+MB this importer will read/.test(error.message),
+        (error) => error.key === 'editorerrfilesize',
         'an archive past the size bound is refused before it is decompressed'
     );
 
     await assert.rejects(
         () => importMusicXml('<score-partwise>' + 'x'.repeat(MAX_IMPORT_BYTES)),
-        (error) => /past the \d+MB this importer will read/.test(error.message),
+        (error) => error.key === 'editorerrfilesize',
         'plain MusicXML past the size bound is refused too'
     );
 
